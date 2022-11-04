@@ -1,12 +1,34 @@
-Another common practice while developing .NET applications is to create binding classes. This allows you to configure object properties' values in `appsettings.json`, create and add an object to the dependency injection container as a `IOptions<T>`.
+A common practice while developing .NET applications is to create strongly typed options classes. This allows you to configure object properties' values in your `appsettings.json`, bind them against your class instance and add it to the dependency injection container. Microsoft's documentation for the Options pattern can be found [here](https://learn.microsoft.com/en-us/aspnet/core/fundamentals/configuration/options?view=aspnetcore-6.0).
+
+The source generator includes an `OptionsAttribute` class, which should be used in your classes that will be used as typed options. The attribute class looks like the following:
 
 ```csharp
-namespace My.Namespace;
+using System;
 
-[Options]
-public class DatabaseContextOptions
+namespace ServiceCollectionGenerators.Attributes
 {
-    [Required] public string ConnectionString { get; set; }
+    [AttributeUsage(AttributeTargets.Class)]
+    internal class OptionsAttribute : Attribute
+    {
+        public string ConfigurationSectionName { get; set; }
+
+        public bool ValidateDataAnnotations { get; set; }
+
+        public bool ValidateOnStart { get; set; }
+    }
+}
+```
+
+The simplest way to use the attribute is:
+
+```csharp
+namespace My.Namespace
+{
+    [Options]
+    public class DatabaseContextOptions
+    {
+        [Required] public string ConnectionString { get; set; }
+    }
 }
 ```
 
@@ -28,6 +50,13 @@ namespace My.Namespace.Extensions
 }
 ```
 
-The generated code will make use of the `.ValidateDataAnnotations()` method. If needed, you can change this behaviour by set the attribute property `ValidateDataAnnotations` to false.
+The properties exposed through the attribute allows you to configure how the code is generated.
+* `ConfigurationSectionName`
+  * According with the generated code above, the value of this property will be used as a parameter of the `configuration.GetSection` method. If not specified, this will be the class name where the attribute is being used on.
 
-The attribute also allows you to change the Configuration Section name that will be used to bind the Options from the IConfiguration object.
+* `ValidateDataAnnotations`
+  * This extension method tells the code that it should validate the data annotations attributes, if they exist. If not specified, this value will be true and therefore the method `.ValidateDataAnnotations()` will be added to the chain.
+
+* `ValidateOnStart`
+  * Starting from .NET 6, Microsoft allows you to run `.ValidateDataAnnotations()` during the application's startup. By default, this method call is *not* added to the chain.
+  * As specified in the documentation, this method needs to be used together and after `.ValidateDataAnnotations()`. Therefore, in order to protect against the possibility of making `ValidateDataAnnotations = false` and `ValidateOnStart = true`, the source generator has a diagnostic implemented `OSG001` that prevents this situation to happen.
